@@ -217,25 +217,30 @@ if st.button("Run translation", disabled=pdf_file is None, type="primary"):
                 except Exception as e:
                     st.error(f"Failed to auto-generate annotations: {e}")
 
-            # Select span annotated PDF specifically
-            span_annot_pdf = None
-            for ap in annotated_pdfs:
-                if ".span.annot.pdf" in str(ap):
-                    span_annot_pdf = ap
-                    break
-            
-            if not span_annot_pdf and annotated_pdfs:
-                span_annot_pdf = annotated_pdfs[0]
-            elif not span_annot_pdf:
-                span_annot_pdf = pdfs[0]
-            
-            with open(span_annot_pdf, "rb") as f:
-                pdf_bytes = f.read()
+            # ----------------------------
+            # Package results (original + annotated, if any)
+            # ----------------------------
+            zip_buf = io.BytesIO()
+            with zipfile.ZipFile(zip_buf, mode="w", compression=zipfile.ZIP_DEFLATED) as zf:
+                for p in pdfs:
+                    zf.write(p, arcname=Path(p).name)
+                for ap in annotated_pdfs:
+                    zf.write(ap, arcname=Path(ap).name)
+                # also include the JSONs we generated (one per PDF)
+
+
+                
+                if do_annotate:
+                    for p in pdfs:
+                        gen_json = Path(p).with_name(Path(p).stem + ".annotation_items.json")
+                        if gen_json.exists():
+                            zf.write(gen_json, arcname=gen_json.name)
+            zip_buf.seek(0)
 
     st.success("Done!")
     st.download_button(
-        "⬇️ Download translated PDF",
-        data=pdf_bytes,
-        file_name=f"translated_{pdf_file.name}",
-        mime="application/pdf"
+        "⬇️ Download results (ZIP)",
+        data=zip_buf.getvalue(),
+        file_name=zip_display_name,
+        mime="application/zip"
     )
